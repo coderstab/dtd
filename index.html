@@ -24,7 +24,7 @@
 <div class="card"><div class="muted">Due in 7 days</div><div class="metric" id="mDue">0</div></div>
 <div class="card"><div class="muted">Overdue</div><div class="metric" id="mLate">0</div></div>
 </div>
-<div class="section"><h2>Next deadlines</h2><button class="primary small" onclick="openTask()">+ Add task</button></div><div class="panel" id="nextTasks"></div>
+<div class="section"><h2>Deadline countdown</h2><button class="primary small" onclick="openTask()">+ Add task</button></div><div class="panel" id="nextTasks"></div>
 <div class="section"><h2>Channel portfolio</h2><button class="small" onclick="go('channels')">Manage channels</button></div><div class="channels" id="dashChannels"></div>
 <div class="section"><h2>Latest progress</h2><button class="small" onclick="openLog()">+ Log progress</button></div><div class="panel" id="latestLogs"></div>
 </section>
@@ -55,6 +55,18 @@ function write(){return new Promise((resolve,reject)=>{let t=db.transaction(STOR
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateFmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'No deadline';
+function countdown(d,done=false){
+  if(!d) return '<span class="pill">No deadline</span>';
+  if(done) return '<span class="pill good">Completed</span>';
+  const [y,m,day]=d.split('-').map(Number);
+  const target=new Date(y,m-1,day); target.setHours(0,0,0,0);
+  const now=new Date(); now.setHours(0,0,0,0);
+  const days=Math.round((target-now)/86400000);
+  if(days<0) return `<span class="pill bad">Overdue by ${Math.abs(days)} day${Math.abs(days)===1?'':'s'}</span>`;
+  if(days===0) return '<span class="pill warn">Due today</span>';
+  if(days===1) return '<span class="pill warn">1 day left</span>';
+  return `<span class="pill ${days<=3?'warn':''}">${days} days left</span>`;
+}
 const today=()=>new Date().toISOString().slice(0,10);
 function channelName(id){return state.channels.find(c=>c.id===id)?.name||'Unassigned'}
 function status(t){if(t.done)return 'Completed';if(t.due&&t.due<today())return 'Overdue';if(t.due===today())return 'Due today';return 'Open'}
@@ -77,7 +89,7 @@ document.getElementById('channelList').innerHTML=state.channels.map(channelHTML)
 let allLogs=[...state.logs].sort((a,b)=>b.date.localeCompare(a.date));document.getElementById('logList').innerHTML=allLogs.length?allLogs.map(logHTML).join(''):'<div class="empty">No progress logged.</div>';
 }
 document.getElementById('taskFilter').onchange=render;document.getElementById('channelFilter').onchange=render;
-function taskHTML(t){return `<div class="task"><div class="taskmain"><div class="tasktitle">${esc(t.title)}</div><div class="taskmeta">${esc(channelName(t.channelId))} · ${dateFmt(t.due)} · ${esc(t.priority||'Normal')} priority</div><div style="margin-top:6px">${badge(t)} ${t.notes?`<span class="taskmeta">${esc(t.notes)}</span>`:''}</div></div><div class="actions"><button class="small" onclick="toggleTask('${t.id}')">${t.done?'Reopen':'Done'}</button><button class="small" onclick="openTask('${t.id}')">Edit</button><button class="small danger" onclick="del('tasks','${t.id}')">Delete</button></div></div>`}
+function taskHTML(t){return `<div class="task"><div class="taskmain"><div class="tasktitle">${esc(t.title)}</div><div class="taskmeta">${esc(channelName(t.channelId))} · ${dateFmt(t.due)} · ${esc(t.priority||'Normal')} priority</div><div style="margin-top:6px">${badge(t)} ${countdown(t.due,t.done)} ${t.notes?`<span class="taskmeta">${esc(t.notes)}</span>`:''}</div></div><div class="actions"><button class="small" onclick="toggleTask('${t.id}')">${t.done?'Reopen':'Done'}</button><button class="small" onclick="openTask('${t.id}')">Edit</button><button class="small danger" onclick="del('tasks','${t.id}')">Delete</button></div></div>`}
 function channelHTML(c){let n=state.tasks.filter(t=>t.channelId===c.id&&!t.done).length;return `<div class="card"><div class="channel"><div><b>${esc(c.name)}</b><div class="taskmeta">${esc(c.platform)} · ${esc(c.niche)}</div><div class="taskmeta">${esc(c.goal||'No goal set')}</div>${c.url?`<div class="taskmeta"><a href="${esc(c.url)}" target="_blank" rel="noopener" style="color:var(--accent)">Open profile ↗</a></div>`:''}<div style="margin-top:8px"><span class="pill">${n} open tasks</span> <span class="pill ${c.active===false?'bad':'good'}">${c.active===false?'Paused':'Active'}</span></div></div><button class="small" onclick="openChannel('${c.id}')">Edit</button></div></div>`}
 function logHTML(l){return `<div class="task"><div class="taskmain"><div class="tasktitle">${esc(l.metric||'Progress update')} · ${esc(l.value||'')}</div><div class="taskmeta">${dateFmt(l.date)} · ${esc(channelName(l.channelId))}</div>${l.note?`<div class="taskmeta">${esc(l.note)}</div>`:''}</div><div class="actions"><button class="small" onclick="openLog('${l.id}')">Edit</button><button class="small danger" onclick="del('logs','${l.id}')">Delete</button></div></div>`}
 function openModal(title,body){document.getElementById('modalTitle').textContent=title;document.getElementById('modalBody').innerHTML=body;document.getElementById('modal').classList.remove('hidden')}
